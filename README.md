@@ -1,6 +1,6 @@
 # Electromagnetic_Door_Receive_Code — STC32G8K64
 
-千骥开发团队（QianJiDevelopTeam）电磁门接收端代码，**STC32G8K64 专用分支**。
+千机开发团队（QianJiDevelopTeam）电磁门接收端代码，**STC32G8K64 专用分支**。
 
 本分支基于逐飞 STC32G 开源库 V3.2.4，提供 150 kHz 电磁导航接收固件、已编译 HEX 和配套 Windows 串口上位机。
 
