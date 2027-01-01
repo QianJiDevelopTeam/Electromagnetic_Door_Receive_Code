@@ -26,7 +26,7 @@ sfr P5M0=0xca;
 sfr ADCCFG=0xde;
 sfr WTST=0xe9;
 sfr CKCON=0xea;
-sfr REG_F4=0xf4;
+sfr USBCON=0xf4;
 sbit EA=0xaf;
 sbit ES=0xac;
 sbit ET0=0xa9;
@@ -47,18 +47,20 @@ sbit SCLK=0xc3;
 #define XS(addr) (*(volatile u8 far *)(0x7e0000UL+(addr)))
 #define DMA_CR XS(0xfa11)
 #define DMA_STA XS(0xfa12)
+#define DMA_ADC_CFG2 XS(0xfa19)
+#define DMA_ADC_AMTH XS(0xfa82)
 #define ADCTIM XS(0xfea8)
 
 static volatile u32 ticks;
-static volatile u8 XRAM ring[32];
+static volatile u8 xdata ring[32] _at_ 0x10f1;
 static volatile u8 head,tail,tx_done;
 
-void timer0_isr(void) interrupt 1
+void timer0_isr(void) interrupt 1 using 2
 {
     ++ticks;
 }
 
-void uart_isr(void) interrupt 4
+void uart_isr(void) interrupt 4 using 1
 {
     u8 c,next;
     if (RI) {
@@ -116,7 +118,8 @@ static void adc_init(void)
     ADC_CONTR=0x80; ADCCFG=0x28; delay_ms(2);
     XS(0xfa10)=15; DMA_CR=0x80; DMA_STA=0;
     XS(0xfa17)=0x0c; XS(0xfa18)=0; /* DMA offset 0x0c00 */
-    XS(0xfa82)=0; XS(0xfa13)=0; XS(0xfa19)=15;
+    DMA_ADC_AMTH=0; XS(0xfa13)=0; /* one sweep */
+    DMA_ADC_CFG2=15; /* 256 conversions per selected ADC channel */
     XS(0xfa1e)=0; XS(0xfa1f)=0;
 }
 
@@ -141,10 +144,8 @@ static void board_init(void)
     VALID_LED=0; P1M1 &= 0xbf; P1M0 |= 0x40;
     XS(0xfe03)=0xc0;
     while (!(XS(0xfe03)&1)) { if (!--wait) for (;;) { } }
-    XS(0xfe01)=0; XS(0xfe00)=1; REG_F4=0;
+    XS(0xfe01)=0; XS(0xfe00)=1; USBCON=0;
     ticks=0; head=tail=tx_done=0;
-    LATCH=1; SDI=0; SCLK=0;
-    P4M1 &= 0xf2; P4M0 |= 0x0d;
     TR1=0; ET1=0; TR0=0; PCON &= 0x7f;
     /* Both timers in 1T, mode 0 (16-bit reload); UART1 uses T1. */
     AUXR=(AUXR&0xfe)|0xc0; TMOD=0; XS(0xfea1)=0;
@@ -157,16 +158,23 @@ static void board_init(void)
     make_tables(ADCTIM,ADCCFG);
 }
 
+void gain_init(void)
+{
+    LATCH=1; SDI=0; SCLK=0;
+    P4M1 &= 0xf2; P4M0 |= 0x0d;
+}
+
 void main(void)
 {
     u8 c;
     board_init();
     serial_start();
     for (;;) {
-        PROBE=0; measure(); PROBE=1;
+        PROBE=0; cycle_measure(); PROBE=1;
         VALID_LED=(range_value!=999 && range_value!=INVALID);
         report();
-        while (tail!=head) {
+        /* 1DE0 consumes at most one character after each report. */
+        if (tail!=head) {
             c=ring[tail]; tail=(tail+1)&31;
             input_byte(c);
         }

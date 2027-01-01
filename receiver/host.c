@@ -22,12 +22,14 @@ void tx(u8 c)
 }
 
 void delay_ms(u16 ms) { (void)ms; }
+void gain_init(void) { gain=0; }
 void set_gain(u8 level) { gain=level; }
 
 u8 dma_run(u16 mask)
 {
     static const int scale[]={1,11,44,55,88,110,176,352};
     int ch,i,off=0,v;
+    u32 sum;
     double amp;
     if (++calls==fail_on) return 0;
     for (ch=0;ch<16;++ch) {
@@ -35,17 +37,19 @@ u8 dma_run(u16 mask)
         CHECK(off<2*BLOCK);
         amp=ch==10 || ch==11 ? amplitude1 : amplitude2;
         if (ch==11 || ch==5) amp*=scale[gain];
+        sum=0;
         for (i=0;i<N;++i) {
             v=(int)(2048.5 + amp*sin(i*(double)omega));
             if (v>4095) v=4095;
             if (v<0) v=0;
+            sum+=v;
             samples[off+2*i]=(u8)(v>>8);
             samples[off+2*i+1]=(u8)v;
         }
         samples[off+512]=wrong_tag ? 255 : (u8)ch;
-        samples[off+513]=0;
-        samples[off+514]=8;
-        samples[off+515]=0;
+        samples[off+513]=(u8)(sum%N);
+        samples[off+514]=(u8)((sum/N)>>8);
+        samples[off+515]=(u8)(sum/N);
         off+=BLOCK;
     }
     return 1;
@@ -78,6 +82,7 @@ static void tests(void)
     CHECK(!capture(16,5) && !capture(5,5) && !capture(1,16));
     wrong_tag=1; CHECK(!capture(10,1)); wrong_tag=0;
     CHECK(capture(10,1)==2 && raw_byte(512)==10 && raw_byte(1028)==1);
+    CHECK(raw_byte(513)!=0 && raw_byte(514)==8);
     dual(&r);
     CHECK(fabs(r.ch1-40)<0.5 && fabs(r.ch2-20)<0.5 && fabs(r.angle-1.10715)<0.004);
     CHECK(capture(1,10)==2 && raw_byte(512)==1 && raw_byte(1028)==10);
@@ -92,7 +97,10 @@ static void tests(void)
     amplitude1=400; before=calls; measure(); CHECK(calls==before+1 && range_value==4);
     amplitude1=amplitude2=0; measure(); CHECK(range_value==999 && !current.angle);
     command("hello"); CHECK(!strcmp(output,"hello\r\r\n>> STCMCU << is ready !\r\n"));
-    command("gain '7'"); CHECK(gain==7 && strstr(output,"Set Gain:7"));
+    command("gain '7'"); CHECK(strstr(output,"Usage:"));
+    command("gain +07"); CHECK(gain==7 && strstr(output,"Set Gain:7"));
+    command("gain -1"); CHECK(gain==7 && strstr(output,"Usage:"));
+    command("bad arg"); CHECK(strstr(output,"Error command : bad !\r\n"));
     command("gain 8"); CHECK(gain==7 && strstr(output,"Usage:"));
     command("hellx\bo\\"); CHECK(strstr(output,"is ready"));
     command("dish"); CHECK(!packed_mode);
@@ -101,6 +109,8 @@ static void tests(void)
     command("enh"); reset_output(); report();
     CHECK(!strcmp(output,"\xaa\x55\x11" "0.1250\r\n\xaa\x55\x22" "  3\r\n"));
     fail_on=calls+1; command("angle"); CHECK(strstr(output,"A5EEE"));
+    before=calls; cycle_measure(); CHECK(calls==before && range_value==INVALID);
+    cycle_measure(); CHECK(calls==before+1 && range_value==999);
     fail_on=calls+1; command("a"); CHECK(strstr(output,"\nEEE"));
     command("omega"); CHECK(strstr(output,"6.785"));
     command("2c"); n=0;
@@ -124,7 +134,7 @@ int main(int argc, char **argv)
     if (argc==2 && !strcmp(argv[1],"--test")) { tests(); return 0; }
     puts("AI8051U PC simulation (ADCTIM=0). Use signal 80 -40, angle, ch, omega, hello, frame or quit.");
     fputs(output,stdout);
-    measure();
+    cycle_measure();
     for (;;) {
         fputs("> ",stdout); fflush(stdout);
         if (!fgets(cmd,sizeof(cmd),stdin)) break;
@@ -138,7 +148,7 @@ int main(int argc, char **argv)
             amplitude1=a; amplitude2=b; command("angle");
         } else if (!strcmp(cmd,"frame")) {
             size_t j;
-            measure(); reset_output(); report();
+            cycle_measure(); reset_output(); report();
             for (j=0;j<pos;++j) printf("%02X ",(unsigned char)output[j]);
             puts(""); continue;
         } else command(cmd);

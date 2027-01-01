@@ -25,6 +25,7 @@ extern u8 packed_mode;
 /* Platform interface: DMA stores channels in ascending channel order. */
 extern volatile u8 XRAM samples[2*BLOCK];
 u8 dma_run(u16 mask);
+void gain_init(void);
 void set_gain(u8 level);
 void tx(u8 c);
 void delay_ms(u16 ms);
@@ -38,6 +39,7 @@ float single(u8 channel);
 float ranged(u8 low, u8 high);
 u8 choose_gain(float ratio);
 void measure(void);
+void cycle_measure(void);
 
 void serial_start(void);
 void input_byte(u8 c);

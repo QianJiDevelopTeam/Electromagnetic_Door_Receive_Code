@@ -341,6 +341,11 @@
               <FileType>5</FileType>
               <FilePath>.\rx.h</FilePath>
             </File>
+            <File>
+              <FileName>math251.a51</FileName>
+              <FileType>2</FileType>
+              <FilePath>.\math251.a51</FilePath>
+            </File>
           </Files>
         </Group>
       </Groups>

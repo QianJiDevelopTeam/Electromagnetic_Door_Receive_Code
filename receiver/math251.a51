@@ -1,0 +1,93 @@
+; AI8051U / Source mode. C251 register ABI: DR4 op DR0 -> DR4.
+; Reconstructed from V2.1 at 177A..17F9 and 1DF8..1E0F.
+        NAME RXMATH
+DMAIR   DATA 0EDH
+RXTFPU  SEGMENT CODE
+RXMDU   SEGMENT CODE
+        PUBLIC ?C?FPADD, ?C?FPSUB, ?C?FPMUL, ?C?FPDIV, SQRT?_
+        PUBLIC ?C?FPCMP, ?C?FPCMP3, FXAM, ?C?FPNEG, FABS?_, SIN?_, COS?_, TAN?_, ATAN?_
+        PUBLIC ?C?CASTF, ?C?FCASTC, ?C?FCASTI, ?C?FCASTL
+        PUBLIC FCLEX, FINIT, FPSRR, FPSRW, FPCRR, FPCRW
+        PUBLIC ?C?LMUL, ?C?LIMUL, ?C?ULDIV, ?C?ULIDIV, ?C?SLDIV
+
+        RSEG RXTFPU
+?C?FPADD: MOV DMAIR,#1CH
+        RET
+?C?FPSUB: MOV DMAIR,#1DH
+        RET
+?C?FPMUL: MOV DMAIR,#1EH
+        RET
+?C?FPDIV: MOV DMAIR,#1FH
+        RET
+SQRT?_: MOV DMAIR,#20H
+        RET
+?C?FPCMP:
+?C?FPCMP3: MOV DMAIR,#21H
+        MOV A,R7
+        ANL A,#0FH
+        MOV C,0E0H
+        XRL A,#08H
+        RET
+FXAM:   MOV DMAIR,#22H
+        MOV A,R7
+        RET
+?C?FPNEG: MOV A,R4
+        XRL A,#80H
+        MOV R4,A
+        RET
+FABS?_: MOV A,R4
+        ANL A,#7FH
+        MOV R4,A
+        RET
+SIN?_:  MOV DMAIR,#2DH
+        RET
+COS?_:  MOV DMAIR,#2EH
+        RET
+TAN?_:  MOV DMAIR,#2FH
+        RET
+ATAN?_: XRL WR2,WR2
+        MOV WR0,#3F80H
+        MOV DMAIR,#30H
+        RET
+?C?CASTF: MOV DMAIR,#25H
+        MOV A,R7
+        RET
+?C?FCASTC: MOV R7,R4
+        MOV DMAIR,#27H
+        RET
+?C?FCASTI: MOV WR6,WR4
+        MOV DMAIR,#28H
+        RET
+?C?FCASTL: MOV DMAIR,#29H
+        RET
+FCLEX:  MOV DMAIR,#32H
+        RET
+FINIT:  MOV DMAIR,#31H
+        RET
+FPSRR:  MOV DMAIR,#33H
+        MOV A,R7
+        RET
+FPSRW:  MOV R7,A
+        MOV DMAIR,#34H
+        RET
+FPCRR:  MOV DMAIR,#35H
+        MOV A,R7
+        RET
+FPCRW:  MOV R7,A
+        MOV DMAIR,#36H
+        RET
+
+        RSEG RXMDU
+?C?LMUL: MOV DMAIR,#02H
+        RET
+?C?LIMUL: XRL WR0,WR0
+        MOV DMAIR,#02H
+        RET
+?C?ULDIV: MOV DMAIR,#04H
+        RET
+?C?ULIDIV: XRL WR0,WR0
+        MOV DMAIR,#04H
+        RET
+?C?SLDIV: MOV DMAIR,#06H
+        RET
+        END

@@ -1,5 +1,7 @@
 """Validate OH251 output and export the FF bank at offset zero for STC ISP."""
 from pathlib import Path
+import hashlib
+import re
 
 root = Path(__file__).resolve().parent
 build = root / 'build'
@@ -42,6 +44,38 @@ def record(addr, data):
 
 
 image = load(build / 'Receiver.hex', 0xff0000)
+binary = bytes(image.get(i, 255) for i in range(max(image)+1))
+layout = (build / 'Receiver.map').read_text('ascii', errors='replace')
+
+
+def segment(name):
+    match = re.search(r'^FF([0-9A-F]{4})H\s+FF([0-9A-F]{4})H[^\n]*\s'
+                      + re.escape(name) + r'\s*$', layout, re.M)
+    if not match:
+        raise ValueError('Missing code segment: '+name)
+    return tuple(int(s, 16) for s in match.groups())
+
+
+tfpu = segment('RXTFPU')[0]
+reference = root.parent / 'firmware_raw.bin'
+if reference.exists() and hashlib.sha256(reference.read_bytes()).hexdigest() == \
+        '91c5250f848c7d8f5f437d9b30f45996232e8c0c3e2697c0cd40d69a6bc30bcf':
+    original = reference.read_bytes()
+    for label, start, end in [('RXTFPU', 0x177a, 0x17fa), ('RXMDU', 0x1df8, 0x1e10),
+                              ('?PR?WORD_AT?DSP', 0x1cd9, 0x1cfa),
+                              ('?PR?ATAN2?_?ATAN2', 0x1ae1, 0x1b26)]:
+        lo, hi = segment(label)
+        expected = original[start:end]
+        if start == 0x1ae1:
+            # Relocate only the four LCALL operands, not the control flow.
+            for target in (0x1786, 0x17ba, 0x178e, 0x177a):
+                expected = expected.replace(b'\x12'+target.to_bytes(2, 'big'),
+                                            b'\x12'+(tfpu+target-0x177a).to_bytes(2, 'big'))
+        if binary[lo:hi+1] != expected:
+            raise ValueError('V2.1 mismatch: '+label)
+        print('PASS:', label, len(expected), 'bytes', '(relocated calls)' if start==0x1ae1 else '')
+else:
+    print('V2.1 reference not present or different; skipping original code comparison')
 lines = []
 buf = bytearray()
 start = 0
