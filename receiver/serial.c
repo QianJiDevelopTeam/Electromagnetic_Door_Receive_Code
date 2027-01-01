@@ -2,7 +2,13 @@
 #include <string.h>
 
 u8 packed_mode;
-static char XRAM line[120], tokens[5][16];
+#ifdef HOST
+static char line[120], tokens[5][16], quoted_text[32];
+#else
+static char xdata tokens[5][16] _at_ 0x1008;
+static char xdata line[120] _at_ 0x1058;
+static char xdata quoted_text[32] _at_ 0x10d0;
+#endif
 static u8 used;
 static Reading debug_reading;
 
@@ -41,8 +47,8 @@ void serial_start(void)
 {
     used=0;
     packed_mode=1;
-    set_gain(4);
     text("C251    -- by Dr. ZhuoQing,Dec 29 2026,14:35:54\r\n\r\n");
+    gain_init(); set_gain(4);
     text("Data Sample Omega:"); decimal(omega,6); newline();
 }
 
@@ -62,18 +68,26 @@ void report(void)
 
 static u8 split(void)
 {
-    u8 i=0,argc=0,len,quoted;
+    u8 i=0,argc=0,len;
     while (argc<5) {
         while (line[i]==' ') ++i;
         if (!line[i]) break;
-        quoted = line[i]=='\'';
-        if (quoted) ++i;
         len=0;
-        while (line[i] && line[i]!=(quoted?'\'':' ')) {
+        /* 0D18 stores quoted text separately, NOT as an argument. */
+        if (line[i]=='\'') {
+            ++i;
+            while (line[i] && line[i]!='\'') {
+                if (len<31) quoted_text[len++]=line[i];
+                ++i;
+            }
+            quoted_text[len]=0;
+            if (line[i]) ++i;
+            continue;
+        }
+        while (line[i] && line[i]!=' ') {
             if (len<15) tokens[argc][len++] = line[i];
             ++i;
         }
-        if (quoted && line[i]) ++i;
         tokens[argc++][len]=0;
     }
     return argc;
@@ -82,14 +96,17 @@ static u8 split(void)
 static void gain_command(u8 argc)
 {
     const char *p=tokens[1];
-    u8 g=0;
+    u8 g=0,negative;
     if (argc<2) goto usage;
-    if (*p=='+') ++p;
-    if (!*p) goto usage;
-    while (*p) {
-        if (*p<'0' || *p>'7' || g) goto usage;
+    while (*p=='\t') ++p;
+    negative=(*p=='-');
+    if (*p=='+' || negative) ++p;
+    if (*p<'0' || *p>'9') goto usage;
+    while (*p>='0' && *p<='9') {
+        if (*p>'7' || g) goto usage;
         g=(u8)(*p++-'0');
     }
+    if (negative && g) goto usage;
     set_gain(g); text("Set Gain:"); number(g,0,' '); newline();
     return;
 usage:
@@ -102,9 +119,9 @@ static void dump(u8 pair)
     u16 i;
     u8 v;
     if (!capture(pair?11:10,pair?5:SINGLE)) return;
-    /* Both loops compare with 0408h. Never transmit stale block 1 for adc. */
+    /* Both loops compare with 0408h; adc leaves the old second block intact. */
     for (i=0; i<2*BLOCK; ++i) {
-        v = !pair && i>=BLOCK ? (i==BLOCK+512 ? 255 : 0) : raw_byte(i);
+        v = raw_byte(i);
         tx(hex[v>>4]); tx(hex[v&15]); tx(' ');
         if (i%48==47) newline();
     }
@@ -154,7 +171,7 @@ static void execute(void)
     } else if (IS("oe") || IS("od")) {
         /* Legacy host handshake only. No display hardware in this build. */
         text(IS("oe")?"OLED display enabled\r\n":"OLED display disabled\r\n");
-    } else { text("Error command : "); text(line); newline(); }
+    } else { text("Error command : "); text(tokens[0]); text(" !\r\n"); }
 }
 
 void input_byte(u8 c)

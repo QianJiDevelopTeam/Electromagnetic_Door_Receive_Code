@@ -14,6 +14,7 @@ volatile u8 xdata samples[2*BLOCK] _at_ 0x0c00;
 static u8 ROM compensation[16] = {16,16,18,16,20,24,19,16,18,20,22,24,26,28,30,32};
 static u16 first_offset;
 static u8 channels;
+static u8 measured;
 Reading current;
 u16 range_value;
 float omega;
@@ -32,7 +33,9 @@ void make_tables(u8 timing, u8 cfg)
         cosine[i] = (float)cos(phase);
         triangle[i] = (i <= 128 ? i : N-i) / 128.0f;
     }
-    channels = 0;
+    measured = channels = 0;
+    /* A single-channel dump includes the previous block 1. Start it clean. */
+    for (i=BLOCK; i<2*BLOCK; ++i) samples[i]=0;
     current.ch1 = current.ch2 = current.angle = 0;
     range_value = INVALID;
 }
@@ -67,6 +70,7 @@ static u16 word_at(u16 off)
 
 static float baseline(u16 off)
 {
+    /* STC example 60: channel, remainder, average (big-endian u16). */
     return word_at(off+514) + samples[off+513] / 256.0f;
 }
 
@@ -132,6 +136,7 @@ void measure(void)
 {
     float peak,ratio;
     u8 g;
+    measured=1;
     if (capture(10,1)) {
         dual(&current);
         peak = current.ch1 > current.ch2 ? current.ch1 : current.ch2;
@@ -146,4 +151,11 @@ void measure(void)
     }
     current.ch1 = current.ch2 = current.angle = 0;
     range_value = INVALID;
+}
+
+/* 0848: a/angle already acquired a reading, so report it once before resampling. */
+void cycle_measure(void)
+{
+    if (!measured) measure();
+    measured=0;
 }
