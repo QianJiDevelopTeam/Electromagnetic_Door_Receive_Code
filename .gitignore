@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Keil user-specific files
+*.uvopt
+*.uvgui
+*.uvgui.*
+*.uvg
+*.bak
+
+# Firmware build intermediates: keep only the verified release artifacts.
+**/Project/mdk/out_file/*
+!**/Project/mdk/out_file/SEEKFREE.hex
+!**/Project/mdk/out_file/SEEKFREE.map
+!**/Project/mdk/out_file/build_c251_licensed.log
+
+# Duplicate release archive; the host EXE itself is tracked under em_serial_host/dist.
+em_serial_host/EM_Serial_Monitor_Windows_x64.zip
+
+# OS/editor metadata
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
