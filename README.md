@@ -1,6 +1,6 @@
 # Electromagnetic_Door_Receive_Code
 
-电磁门接收端代码仓库，由千骥开发团队（QianJiDevelopTeam）维护。
+电磁门接收端代码仓库，由千机开发团队（QianJiDevelopTeam）维护。
 
 本仓库按单片机型号建立分支，`main` 仅作为分支索引，不直接存放某一型号的完整固件。
 
